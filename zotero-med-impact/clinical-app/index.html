@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Diabetes CDS — Guideline-Based Assistant</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="hero">
+      <div class="hero-inner">
+        <p class="eyebrow">Guideline-Based Diabetes Clinical Decision Support</p>
+        <h1>Fast, Practical, Non‑Prescriptive Recommendations</h1>
+        <p class="sub">
+          ADA / EASD / KDIGO / AGS rules encoded. Physician‑centered outputs with
+          brief rationale.
+        </p>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="card">
+        <h2>Patient Input</h2>
+        <form id="patient-form">
+          <div class="grid">
+            <label>
+              Patient Age
+              <input type="number" min="0" step="1" name="age" required />
+            </label>
+            <label>
+              Patient Sex
+              <select name="sex" required>
+                <option value="">Select</option>
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+              </select>
+            </label>
+            <label>
+              Height (cm)
+              <input type="number" min="0" step="0.1" name="height" required />
+            </label>
+            <label>
+              Weight (kg)
+              <input type="number" min="0" step="0.1" name="weight" required />
+            </label>
+            <label>
+              HbA1c (%)
+              <input type="number" min="0" step="0.1" name="hba1c" required />
+            </label>
+            <label>
+              Creatinine (mg/dL)
+              <input type="number" min="0" step="0.01" name="creatinine" required />
+            </label>
+            <label>
+              eGFR (mL/min)
+              <input type="number" min="0" step="1" name="egfr" required />
+            </label>
+            <label>
+              Albumin/Creatinine Ratio (mg/g)
+              <input type="text" name="acr" placeholder="number or unknown" required />
+            </label>
+          </div>
+
+          <div class="divider"></div>
+
+          <h3>Home Glucose Monitoring</h3>
+          <div class="row">
+            <label class="toggle">
+              <input type="checkbox" name="homeGlucose" />
+              <span>Monitoring available</span>
+            </label>
+          </div>
+          <div class="grid" id="smbg-fields">
+            <label>
+              Fasting Glucose Range
+              <select name="fastingRange" disabled>
+                <option value="">Select</option>
+                <option value="<100">&lt;100</option>
+                <option value="100-130">100–130</option>
+                <option value="130-160">130–160</option>
+                <option value="160-200">160–200</option>
+                <option value=">200">&gt;200</option>
+              </select>
+            </label>
+            <label>
+              Postprandial Glucose Range
+              <select name="postRange" disabled>
+                <option value="">Select</option>
+                <option value="<180">&lt;180</option>
+                <option value="180-200">180–200</option>
+                <option value="200-220">200–220</option>
+                <option value=">220">&gt;220</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="divider"></div>
+
+          <h3>Comorbidities</h3>
+          <div class="grid">
+            <label class="toggle">
+              <input type="checkbox" name="hypertension" />
+              <span>Hypertension</span>
+            </label>
+            <label class="toggle">
+              <input type="checkbox" name="ascvd" />
+              <span>ASCVD</span>
+            </label>
+            <label class="toggle">
+              <input type="checkbox" name="hf" />
+              <span>Heart Failure</span>
+            </label>
+          </div>
+
+          <div class="divider"></div>
+
+          <h3>Current Medications</h3>
+          <div class="grid">
+            <label class="toggle">
+              <input type="checkbox" name="metformin" />
+              <span>Metformin</span>
+            </label>
+            <label class="toggle">
+              <input type="checkbox" name="sglt2" />
+              <span>SGLT2 inhibitor</span>
+            </label>
+            <label class="toggle">
+              <input type="checkbox" name="glp1" />
+              <span>GLP‑1 RA</span>
+            </label>
+            <label class="toggle">
+              <input type="checkbox" name="dpp4" />
+              <span>DPP‑4 inhibitor</span>
+            </label>
+            <label class="toggle">
+              <input type="checkbox" name="basal" />
+              <span>Basal insulin</span>
+            </label>
+            <label class="toggle">
+              <input type="checkbox" name="premix" />
+              <span>Premix/Co‑formulation insulin</span>
+            </label>
+          </div>
+
+          <div class="divider"></div>
+
+          <h3>Adherence & Assessment</h3>
+          <div class="grid">
+            <label>
+              Sociocultural Adherence
+              <select name="socio" required>
+                <option value="">Select</option>
+                <option value="yes">Yes</option>
+                <option value="no">No</option>
+              </select>
+            </label>
+            <label>
+              Diet Adherence
+              <select name="diet" required>
+                <option value="">Select</option>
+                <option value="yes">Yes</option>
+                <option value="no">No</option>
+              </select>
+            </label>
+            <label>
+              General Clinical Assessment
+              <select name="assessment" required>
+                <option value="">Select</option>
+                <option value="Stable">Stable</option>
+                <option value="Worsening">Worsening</option>
+                <option value="Chaotic">Chaotic</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="grid" id="frailty-field">
+            <label>
+              Geriatric Frailty (Age ≥ 65)
+              <select name="frailty" disabled>
+                <option value="">Select</option>
+                <option value="yes">Yes</option>
+                <option value="no">No</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="actions">
+            <button type="submit">Generate Output</button>
+            <button type="button" id="reset">Reset</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card output">
+        <h2>Guideline Output</h2>
+        <pre id="output">Fill the form and click “Generate Output”.</pre>
+        <div class="output-actions">
+          <button type="button" id="copy">Copy Output</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>
+        This output is a clinical decision support suggestion. Final treatment
+        decisions belong to the treating physician.
+      </p>
+    </footer>
+
+    <script src="app.js"></script>
+  </body>
+</html>

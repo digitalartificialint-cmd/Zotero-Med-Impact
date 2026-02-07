@@ -1,0 +1,15 @@
+{
+  "manifest_version": 2,
+  "name": "Zotero Med-Impact",
+  "version": "0.3.13",
+  "description": "Fetch citation metrics for selected items and tag them.",
+  "author": "Your Name",
+  "applications": {
+    "zotero": {
+      "id": "zotero-med-impact@local",
+      "update_url": "https://example.com/zotero-med-impact/updates.json",
+      "strict_min_version": "8.0",
+      "strict_max_version": "8.*"
+    }
+  }
+}

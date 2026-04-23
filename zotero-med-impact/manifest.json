@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "Zotero Med-Impact",
-  "version": "0.3.13",
-  "description": "Fetch citation metrics for selected items and tag them.",
+  "version": "0.4.0",
+  "description": "Fetch citation metrics, JCR/Scopus journal metrics, and local quartile data for selected Zotero items.",
   "author": "Your Name",
   "applications": {
     "zotero": {

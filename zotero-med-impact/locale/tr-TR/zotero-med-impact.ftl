@@ -1,4 +1,4 @@
 zotero-med-impact-fetch-medical-impact =
-    .label = Impact Factor Getir
+    .label = Dergi Metriklerini Getir
 zotero-med-impact-fetch-medical-impact-tools =
-    .label = Impact Factor Getir (Seçili Kayıt)
+    .label = Dergi Metriklerini Getir (Seçili Kayıt)

@@ -1,59 +1,42 @@
-[README.md](https://github.com/user-attachments/files/25150983/README.md)
 # Zotero Med-Impact
 
-Zotero Med-Impact is a Zotero 8 extension that helps medical researchers enrich library records with journal-level and article-level impact signals in seconds.
-
-It can fetch citation-related metrics via DOI, apply quartile tags from your own CSV dataset, and display impact data directly in custom Zotero columns.
-
-## Why Zotero Med-Impact
-
-Literature screening is faster when impact indicators are visible inside your workflow.  
-Zotero Med-Impact keeps everything inside Zotero so you do not need to switch between multiple tools while reviewing papers.
+Zotero Med-Impact is a Zotero 8 extension for enriching medical literature records with DOI-based citation data, journal metrics, and quartile labels.
 
 ## Features
 
-- Fetches metrics for selected items from Zotero Tools menu
-- Reads DOI and queries OpenAlex/Crossref
-- Tags records with citation count and impact-related values
-- Supports quartile mapping (`Q1`, `Q2`, `Q3`, `Q4`) from external CSV
-- Adds custom library columns: `Impact Factor`, `Quartile`
-- Compatible with Zotero `8.0+` bootstrap extension architecture
+- Fetches DOI-based citation counts via OpenAlex/Crossref
+- Supports Clarivate WoS/JCR API key input for JCR journal metrics
+- Supports Elsevier Scopus API key input and optional InstToken
+- Keeps local CSV quartile mapping as a fallback
+- Adds custom Zotero columns for `Quartile`, `JCR IF`, `JCR Q`, `CiteScore`, `Scopus Q`, `SJR`, `Impact / Metric`, and `Metric Source`
+- Includes Turkish and English UI text
 
-## Requirements
+## Provider Priority
 
-- Zotero `8.0+`
-- macOS/Windows/Linux
-- Internet access for OpenAlex/Crossref requests
-- Optional quartile CSV file for local quartile mapping
+The extension attempts to enrich selected items in this order:
 
-## Installation
+1. Clarivate WoS/JCR API, if configured
+2. Elsevier Scopus Serial Title API, if configured
+3. Local CSV quartile file, if configured
+4. OpenAlex/Crossref DOI metadata for citation count and ISSN resolution
 
-1. Download the latest `.xpi` release.
-2. In Zotero, open `Tools -> Plugins`.
-3. Click the gear icon and choose `Install Plugin From File...`.
-4. Select the downloaded `.xpi`.
-5. Restart Zotero.
+## API Settings
 
-## Usage
+Open Zotero `Tools` and use:
 
-### 1) Fetch impact metrics
+- `Set Clarivate WoS/JCR API Key`
+- `Set Elsevier Scopus API Key`
+- `Set Elsevier InstToken (Optional)`
+- `Show API Settings Status`
+- `Clear API Settings`
 
-1. Select one or more items in your Zotero library.
-2. Open `Tools -> Impact Factor Getir (Seçili Kayıt)`.
-3. The plugin fetches DOI-based data and writes tags to items.
+API keys are stored locally in Zotero preferences.
 
-### 2) Load quartile CSV
+## Local CSV Fallback
 
-1. Open `Tools -> Quartile CSV Dosyası Seç`.
-2. Choose your `.csv` file.
-3. Open `Tools -> Seçili Kayıtlara Quartile Uygula`.
-4. Quartile tags are applied to selected records.
+The CSV file should include at least one ISSN column and a quartile column.
 
-## Expected CSV Format
-
-The CSV must include a quartile column and at least one ISSN field.
-
-Supported header variants include:
+Supported header names include:
 
 - `issn`, `issn1`, `issn 1`
 - `e-issn`, `eissn`
@@ -67,32 +50,17 @@ Journal A,1234-5678,8765-4321,Q1
 Journal B,1111-2222,,Q2
 ```
 
-## Build `.xpi` From Source
-
-From project root:
+## Build
 
 ```bash
 cd zotero-med-impact
-zip -r ../zotero-med-impact-<version>.xpi . -x "*.DS_Store" -x "__MACOSX"
+zip -r ../zotero-med-impact-0.4.0.xpi . -x "*.DS_Store" -x "__MACOSX"
 ```
 
-## Project Structure
+## Compatibility
 
-```text
-zotero-med-impact/
-  manifest.json
-  bootstrap.js
-  api.js
-  locale/
-  assets/
-```
-
-## Troubleshooting
-
-- Quartile column is empty: confirm DOI/ISSN metadata exists and CSV contains matching ISSN values.
-- Quartile still missing: re-run `Seçili Kayıtlara Quartile Uygula` after selecting items.
-- CSV cannot be read: check file permissions, save as UTF-8, and use `.csv` (not `.xls/.xlsx`).
+- Zotero 8.0+
 
 ## Disclaimer
 
-This plugin is an independent community tool and is not affiliated with Zotero, Clarivate, OpenAlex, or Crossref.
+This project is not affiliated with Zotero, Clarivate, Elsevier, OpenAlex, or Crossref. API access depends on each provider's license and access terms.

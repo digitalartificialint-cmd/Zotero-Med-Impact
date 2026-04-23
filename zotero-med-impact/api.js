@@ -2,9 +2,10 @@
 
 var ZoteroMedImpact = (() => {
   let toolsMenuId = null;
+  let itemMenuId = null;
   let columnKeys = [];
   const pluginID = "zotero-med-impact@local";
-  const VERSION = "0.4.0";
+  const VERSION = "0.4.1";
 
   const JCR_API_BASE = "https://api.clarivate.com/apis/wos-jcr/v1";
   const SCOPUS_SERIAL_TITLE_BASE = "https://api.elsevier.com/content/serial/title/issn";
@@ -29,9 +30,6 @@ var ZoteroMedImpact = (() => {
     metricSource: "Metric Source: ",
     metricYear: "Metric Year: "
   };
-
-  const ITEM_MENU_ID = "zotero-med-impact-itemmenu";
-  const ITEM_MENU_SEP_ID = "zotero-med-impact-sep";
 
   let sjrCache = null;
   let sjrCacheLoaded = false;
@@ -848,42 +846,6 @@ var ZoteroMedImpact = (() => {
     showAlert(win, "alertApiCleared");
   }
 
-  function injectItemMenuOnce(win) {
-    const menu = win?.document?.getElementById("zotero-itemmenu");
-    if (!menu) return false;
-    if (win.document.getElementById(ITEM_MENU_ID)) return true;
-    const doc = win.document;
-    const sep = doc.createXULElement("menuseparator");
-    sep.setAttribute("id", ITEM_MENU_SEP_ID);
-    const item = doc.createXULElement("menuitem");
-    item.setAttribute("id", ITEM_MENU_ID);
-    item.setAttribute("label", t("contextFetch"));
-    item.addEventListener("command", async () => {
-      try {
-        await runOnSelectedItems(fetchAndTag, "progressFetching");
-      } catch (e) {
-        log("Item menu command failed", e);
-      }
-    });
-    menu.appendChild(sep);
-    menu.appendChild(item);
-    return true;
-  }
-
-  function ensureItemMenu() {
-    const Z = getZotero();
-    const win = Z?.getMainWindow?.() || globalThis.window;
-    if (!win) return;
-    if (injectItemMenuOnce(win)) return;
-    let attempts = 0;
-    const tryLater = () => {
-      attempts += 1;
-      if (injectItemMenuOnce(win)) return;
-      if (attempts < 10) win.setTimeout(tryLater, 500);
-    };
-    win.setTimeout(tryLater, 500);
-  }
-
   function registerMenu() {
     const Z = getZotero();
     if (!Z?.MenuManager) {
@@ -982,6 +944,24 @@ var ZoteroMedImpact = (() => {
         }
       ]
     });
+
+    itemMenuId = Z.MenuManager.registerMenu({
+      menuID: "zotero-med-impact-item-context",
+      pluginID,
+      target: "main/library/item",
+      menus: [
+        {
+          menuType: "menuitem",
+          onShowing: (event, context) => applyMenuLabel(context, t("contextFetch")),
+          onCommand: async () => runOnSelectedItems(fetchAndTag, "progressFetching")
+        },
+        {
+          menuType: "menuitem",
+          onShowing: (event, context) => applyMenuLabel(context, t("toolsApplyCsvQuartile")),
+          onCommand: async () => runOnSelectedItems(applyLocalQuartileToItem, "progressQuartile")
+        }
+      ]
+    });
   }
 
   function unregisterMenu() {
@@ -989,7 +969,11 @@ var ZoteroMedImpact = (() => {
     if (toolsMenuId && Z?.MenuManager) {
       Z.MenuManager.unregisterMenu(toolsMenuId);
     }
+    if (itemMenuId && Z?.MenuManager) {
+      Z.MenuManager.unregisterMenu(itemMenuId);
+    }
     toolsMenuId = null;
+    itemMenuId = null;
   }
 
   async function registerColumn() {
@@ -1050,7 +1034,6 @@ var ZoteroMedImpact = (() => {
       loadFTL();
       registerMenu();
       await registerColumn();
-      ensureItemMenu();
       log("init() completed");
     },
 

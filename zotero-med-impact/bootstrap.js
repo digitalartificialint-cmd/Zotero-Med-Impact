@@ -20,7 +20,7 @@ function logBootstrap(msg, err) {
   } catch (_) {}
 }
 
-logBootstrap("bootstrap.js loaded v0.4.1");
+logBootstrap("bootstrap.js loaded v0.4.17");
 
 function setGlobals(win) {
   globalThis.window = win;
@@ -52,14 +52,17 @@ function loadAPI(rootURI) {
 }
 
 async function initWithWindow(addonInfo, win) {
-  if (initialized) return;
   try {
     setGlobals(win);
-    if (medImpact && medImpact.init) {
+    if (!initialized && medImpact && medImpact.init) {
       await medImpact.init(addonInfo);
+      initialized = true;
+      logBootstrap("bootstrap init completed");
     }
-    initialized = true;
-    logBootstrap("bootstrap init completed");
+    if (medImpact && medImpact.onMainWindowReady) {
+      await medImpact.onMainWindowReady(win);
+      logBootstrap("main window UI hook completed");
+    }
   } catch (e) {
     logBootstrap("bootstrap init failed", e);
   }
@@ -108,11 +111,13 @@ async function startup({ id, version, rootURI }, reason) {
   loadAPI(rootURI);
   medImpact = globalThis.ZoteroMedImpact;
   windowListener.addonInfo = { id, version, rootURI };
+  try {
+    getWindowMediator().addListener(windowListener);
+  } catch (e) {}
   const win = findZoteroWindow();
   if (win) {
     await initWithWindow(windowListener.addonInfo, win);
   } else {
-    getWindowMediator().addListener(windowListener);
     logBootstrap("waiting for Zotero window");
     startPolling(windowListener.addonInfo);
   }

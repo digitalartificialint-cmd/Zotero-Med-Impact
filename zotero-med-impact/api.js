@@ -2,13 +2,15 @@
 
 var ZoteroMedImpact = (() => {
   let toolsMenuId = null;
-  let itemMenuId = null;
+  let toolsMenuRegistered = false;
   let columnKeys = [];
   const pluginID = "zotero-med-impact@local";
-  const VERSION = "0.4.1";
+  const VERSION = "0.4.17";
 
   const JCR_API_BASE = "https://api.clarivate.com/apis/wos-jcr/v1";
   const SCOPUS_SERIAL_TITLE_BASE = "https://api.elsevier.com/content/serial/title/issn";
+  const SCIMAGO_DOWNLOAD_URL = "https://www.scimagojr.com/journalrank.php?out=xls";
+  const TOOLS_MENU_ID = "zotero-med-impact-tools";
 
   const PREFS = {
     sjrCsvPath: "extensions.zotero-med-impact.sjrCsvPath",
@@ -31,15 +33,41 @@ var ZoteroMedImpact = (() => {
     metricYear: "Metric Year: "
   };
 
+  const MENU_L10N = {
+    toolsFetch: "zotero-med-impact-fetch-medical-impact-tools",
+    applyCsvQuartile: "zotero-med-impact-apply-csv-quartile",
+    openScimagoDownload: "zotero-med-impact-open-scimago-download"
+  };
+
+  const ITEM_MENU_FETCH_ID = "zotero-med-impact-context-fetch";
+  const ITEM_MENU_QUARTILE_ID = "zotero-med-impact-context-quartile";
+  const ITEM_MENU_SEP_ID = "zotero-med-impact-context-separator";
+  const ITEM_MENU_ICON = "assets/logo.svg";
+  const LEGACY_ITEM_MENU_IDS = [
+    ITEM_MENU_FETCH_ID,
+    ITEM_MENU_QUARTILE_ID,
+    "zotero-med-impact-itemmenu",
+    "med-impact-context-menu",
+    "zotero-med-impact-mm-fetch",
+    "zotero-med-impact-mm-quartile"
+  ];
+  const LEGACY_ITEM_MENU_SEPARATOR_IDS = [ITEM_MENU_SEP_ID, "zotero-med-impact-sep", "med-impact-context-separator"];
+
   let sjrCache = null;
   let sjrCacheLoaded = false;
   let rootURI = null;
+  const itemMenuWindows = new Set();
+  const itemMenuRetryTimers = new Map();
+  const itemMenuPopupHandlers = new Map();
+  const itemMenuTargets = new Map();
 
   const STRINGS = {
     en: {
       contextFetch: "Fetch Journal Metrics",
+      contextApplyQuartile: "Apply Quartile",
       toolsFetch: "Fetch Journal Metrics (Selected Items)",
       toolsApplyCsvQuartile: "Apply Local CSV Quartile to Selected Items",
+      toolsOpenScimagoDownload: "Update SCImago Quartile",
       toolsPickCsv: "Select Quartile CSV File",
       toolsShowCsv: "Show Quartile CSV Path",
       toolsClearCsv: "Clear Quartile CSV Setting",
@@ -60,6 +88,7 @@ var ZoteroMedImpact = (() => {
       alertInvalidCsv: "Selected file is not CSV. Please choose a .csv file.",
       alertCsvReadFailed: "CSV file could not be read. Check path, permissions, and UTF-8 encoding.",
       alertCsvSet: "Quartile CSV file configured:\n{path}",
+      alertScimagoOpenFailed: "SCImago download page could not be opened.",
       alertCsvNotSet: "Quartile CSV file has not been selected yet.",
       alertCsvPath: "Configured CSV path:\n{path}",
       alertCsvCleared: "Quartile CSV setting has been cleared.",
@@ -84,8 +113,10 @@ var ZoteroMedImpact = (() => {
     },
     tr: {
       contextFetch: "Dergi Metriklerini Getir",
+      contextApplyQuartile: "Quartile Uygula",
       toolsFetch: "Dergi Metriklerini Getir (Seçili Kayıt)",
       toolsApplyCsvQuartile: "Seçili Kayıtlara Yerel CSV Quartile Uygula",
+      toolsOpenScimagoDownload: "SCImago Quartile Güncelle",
       toolsPickCsv: "Quartile CSV Dosyası Seç",
       toolsShowCsv: "Quartile CSV Yolunu Göster",
       toolsClearCsv: "Quartile CSV Ayarını Temizle",
@@ -106,6 +137,7 @@ var ZoteroMedImpact = (() => {
       alertInvalidCsv: "Seçilen dosya CSV değil. Lütfen .csv dosyası seçin.",
       alertCsvReadFailed: "CSV dosyası okunamadı. Dosya yolunu, izinleri ve UTF-8 kodlamasını kontrol edin.",
       alertCsvSet: "Quartile CSV dosyası ayarlandı:\n{path}",
+      alertScimagoOpenFailed: "SCImago indirme sayfası açılamadı.",
       alertCsvNotSet: "Quartile CSV dosyası henüz seçilmedi.",
       alertCsvPath: "Ayarlı CSV yolu:\n{path}",
       alertCsvCleared: "Quartile CSV ayarı temizlendi.",
@@ -167,9 +199,29 @@ var ZoteroMedImpact = (() => {
     } catch (e) {}
   }
 
-  function showAlert(win, key, vars = null) {
+  function _alert(win, title, message) {
     const Z = getZotero();
-    Z?.alert?.(win, t("alertTitle"), t(key, vars));
+    try {
+      if (Z?.alert) {
+        Z.alert(win, title, message);
+        return;
+      }
+    } catch (e) {
+      log("Zotero alert failed", e);
+    }
+
+    try {
+      const Services =
+        globalThis.Services ||
+        ChromeUtils.importESModule("resource://gre/modules/Services.sys.mjs").Services;
+      Services.prompt.alert(win || null, title, message);
+    } catch (e) {
+      log("Services alert failed", e);
+    }
+  }
+
+  function showAlert(win, key, vars = null) {
+    _alert(win, t("alertTitle"), t(key, vars));
   }
 
   async function waitForZotero(timeoutMs = 10000) {
@@ -182,14 +234,14 @@ var ZoteroMedImpact = (() => {
     return null;
   }
 
-  function loadFTL() {
+  function loadFTL(win = null) {
     const Z = getZotero();
-    const win = Z?.getMainWindow?.() || globalThis.window;
-    if (!win?.MozXULElement?.insertFTLIfNeeded || !rootURI) return;
+    const targetWin = win || Z?.getMainWindow?.() || globalThis.window;
+    if (!targetWin?.MozXULElement?.insertFTLIfNeeded || !rootURI) return;
     const locale = Z?.locale || "en-US";
-    win.MozXULElement.insertFTLIfNeeded(`${rootURI}locale/${locale}/zotero-med-impact.ftl`);
+    targetWin.MozXULElement.insertFTLIfNeeded(`${rootURI}locale/${locale}/zotero-med-impact.ftl`);
     if (locale !== "en-US") {
-      win.MozXULElement.insertFTLIfNeeded(`${rootURI}locale/en-US/zotero-med-impact.ftl`);
+      targetWin.MozXULElement.insertFTLIfNeeded(`${rootURI}locale/en-US/zotero-med-impact.ftl`);
     }
   }
 
@@ -399,6 +451,17 @@ var ZoteroMedImpact = (() => {
       log("Legacy CSV file picker failed", e);
     }
     return promptCSVPath(win);
+  }
+
+  async function openSCImagoDownloadPage(win = null) {
+    const Z = getZotero();
+    try {
+      Z.launchURL(SCIMAGO_DOWNLOAD_URL);
+    } catch (e) {
+      Z?.logError?.(e);
+      log("SCImago download page open failed", e);
+      showAlert(win || Z?.getMainWindow?.() || globalThis.window, "alertScimagoOpenFailed");
+    }
   }
 
   async function loadSJRData() {
@@ -668,6 +731,37 @@ var ZoteroMedImpact = (() => {
     return null;
   }
 
+  async function resolvePreferredQuartileData(issnCandidates) {
+    const localQuartile = await getQuartileForISSN(issnCandidates);
+    const jcr = await fetchJCRMetrics(issnCandidates);
+    const scopus = await fetchScopusMetrics(issnCandidates);
+
+    let preferred = null;
+    if (localQuartile) {
+      preferred = {
+        source: "Local CSV",
+        quartile: localQuartile,
+        year: null
+      };
+    }
+    if (scopus?.quartile) {
+      preferred = {
+        source: "Scopus",
+        quartile: `Scopus ${scopus.quartile}`,
+        year: scopus.year || null
+      };
+    }
+    if (jcr?.quartile) {
+      preferred = {
+        source: "JCR",
+        quartile: `JCR ${jcr.quartile}`,
+        year: jcr.year || null
+      };
+    }
+
+    return { localQuartile, jcr, scopus, preferred };
+  }
+
   function getTagValue(item, prefix) {
     const tags = item.getTags?.() || [];
     for (const tag of tags) {
@@ -761,32 +855,24 @@ var ZoteroMedImpact = (() => {
 
     const normalizedISSNs = [...new Set(issnCandidates.flatMap(extractISSNCandidates))];
 
-    const jcr = await fetchJCRMetrics(normalizedISSNs);
+    const { jcr, scopus, preferred } = await resolvePreferredQuartileData(normalizedISSNs);
+
     if (jcr) {
-      tagPairs.push([TAGS.metricSource, "JCR"]);
       tagPairs.push([TAGS.jcrIF, jcr.impactFactor]);
       tagPairs.push([TAGS.jcrQuartile, jcr.quartile]);
-      tagPairs.push([TAGS.metricYear, jcr.year]);
-      if (jcr.quartile) tagPairs.push([TAGS.quartile, `JCR ${jcr.quartile}`]);
     }
 
-    const scopus = await fetchScopusMetrics(normalizedISSNs);
     if (scopus) {
-      if (!jcr) tagPairs.push([TAGS.metricSource, "Scopus"]);
       tagPairs.push([TAGS.scopusCiteScore, scopus.citeScore]);
       tagPairs.push([TAGS.scopusQuartile, scopus.quartile]);
       tagPairs.push([TAGS.scopusSJR, scopus.sjr]);
       tagPairs.push([TAGS.scopusSNIP, scopus.snip]);
-      if (scopus.year && !jcr?.year) tagPairs.push([TAGS.metricYear, scopus.year]);
-      if (!jcr?.quartile && scopus.quartile) tagPairs.push([TAGS.quartile, `Scopus ${scopus.quartile}`]);
     }
 
-    if (!jcr?.quartile && !scopus?.quartile) {
-      const localQuartile = await getQuartileForISSN(normalizedISSNs);
-      if (localQuartile) {
-        tagPairs.push([TAGS.metricSource, "Local CSV"]);
-        tagPairs.push([TAGS.quartile, localQuartile]);
-      }
+    if (preferred) {
+      tagPairs.push([TAGS.metricSource, preferred.source]);
+      tagPairs.push([TAGS.quartile, preferred.quartile]);
+      tagPairs.push([TAGS.metricYear, preferred.year]);
     }
 
     if (tagPairs.length) {
@@ -794,22 +880,41 @@ var ZoteroMedImpact = (() => {
     }
   }
 
-  async function applyLocalQuartileToItem(item) {
+  async function applyPreferredQuartileToItem(item) {
     const issnCandidates = await resolveISSNCandidatesForItem(item);
-    const quartile = await getQuartileForISSN(issnCandidates);
-    if (!quartile) return false;
-    await setItemTags(item, [
-      [TAGS.metricSource, "Local CSV"],
-      [TAGS.quartile, quartile]
-    ]);
+    const { preferred, jcr, scopus } = await resolvePreferredQuartileData(issnCandidates);
+    if (!preferred) return false;
+
+    const tagPairs = [
+      [TAGS.metricSource, preferred.source],
+      [TAGS.quartile, preferred.quartile],
+      [TAGS.metricYear, preferred.year]
+    ];
+
+    if (jcr?.quartile) {
+      tagPairs.push([TAGS.jcrQuartile, jcr.quartile]);
+    }
+    if (scopus?.quartile) {
+      tagPairs.push([TAGS.scopusQuartile, scopus.quartile]);
+    }
+
+    await setItemTags(item, tagPairs);
     return true;
   }
 
-  async function runOnSelectedItems(worker, progressKey) {
+  function getSelectedItems(win = null) {
     const Z = getZotero();
-    const win = Z.getMainWindow?.() || globalThis.window;
-    const zp = win?.Zotero?.getActiveZoteroPane?.();
-    const items = zp?.getSelectedItems?.() || [];
+    const mainWin = win || Z?.getMainWindow?.() || globalThis.window;
+    const zp = mainWin?.Zotero?.getActiveZoteroPane?.() || Z?.getActiveZoteroPane?.();
+    return zp?.getSelectedItems?.() || [];
+  }
+
+  function getRegularItems(items) {
+    return (items || []).filter((item) => !item?.isRegularItem || item.isRegularItem());
+  }
+
+  async function runOnItems(items, worker, progressKey) {
+    const Z = getZotero();
     const progress = new Z.ProgressWindow({ closeOnClick: true });
     progress.changeHeadline(t("progressTitle"));
     progress.show();
@@ -819,6 +924,10 @@ var ZoteroMedImpact = (() => {
       if ((await worker(items[i])) !== false) updated += 1;
     }
     progress.changeHeadline(t("progressDoneUpdated", { updated }));
+  }
+
+  async function runOnSelectedItems(worker, progressKey) {
+    return runOnItems(getSelectedItems(), worker, progressKey);
   }
 
   function promptAndSetPref(win, prefKey, promptKey, name) {
@@ -846,15 +955,206 @@ var ZoteroMedImpact = (() => {
     showAlert(win, "alertApiCleared");
   }
 
-  function registerMenu() {
-    const Z = getZotero();
-    if (!Z?.MenuManager) {
-      log("MenuManager missing - Zotero not ready?");
-      return;
+  function createMenuElement(doc, tagName) {
+    return doc.createXULElement ? doc.createXULElement(tagName) : doc.createElement(tagName);
+  }
+
+  function clearItemMenuRetryTimer(win) {
+    const timer = itemMenuRetryTimers.get(win);
+    if (timer && win?.clearTimeout) {
+      win.clearTimeout(timer);
+    }
+    itemMenuRetryTimers.delete(win);
+  }
+
+  function getWindowDocument(win) {
+    return win?.ZoteroPane?.document || win?.document || null;
+  }
+
+  function getItemMenuPopup(win) {
+    const doc = getWindowDocument(win);
+    if (doc?.getElementById) {
+      const itemMenu = doc.getElementById("zotero-itemmenu");
+      if (itemMenu) return itemMenu;
+    }
+    return win?.document?.getElementById?.("zotero-itemmenu") || null;
+  }
+
+  function getItemMenuIcon() {
+    return rootURI ? `${rootURI}${ITEM_MENU_ICON}` : "";
+  }
+
+  function removeManagedItemMenuNodes(itemMenu, doc = null) {
+    const targetDoc = doc || itemMenu?.ownerDocument || null;
+    const labelsToRemove = new Set([t("contextFetch"), t("contextApplyQuartile")]);
+
+    if (itemMenu?.querySelectorAll) {
+      for (const node of Array.from(itemMenu.querySelectorAll("menuitem, menuseparator"))) {
+        const tagName = node.tagName?.toLowerCase?.() || "";
+        const nodeId = node.id || "";
+        const label = node.getAttribute?.("label") || node.getAttribute?.("aria-label") || "";
+        const isManaged = node.dataset?.medImpactMenu === "true";
+        const shouldRemoveMenuItem =
+          tagName === "menuitem" && (isManaged || LEGACY_ITEM_MENU_IDS.includes(nodeId) || labelsToRemove.has(label));
+        const shouldRemoveSeparator =
+          tagName === "menuseparator" && (isManaged || LEGACY_ITEM_MENU_SEPARATOR_IDS.includes(nodeId));
+        if (shouldRemoveMenuItem || shouldRemoveSeparator) {
+          node.remove();
+        }
+      }
     }
 
+    if (!targetDoc?.querySelectorAll) return;
+    for (const id of LEGACY_ITEM_MENU_IDS) {
+      targetDoc.querySelectorAll(`#${id}`).forEach((node) => node.remove());
+    }
+    for (const id of LEGACY_ITEM_MENU_SEPARATOR_IDS) {
+      targetDoc.querySelectorAll(`#${id}`).forEach((node) => node.remove());
+    }
+  }
+
+  function createManagedItemMenuNode(doc, id, label, icon, onCommand, disabled) {
+    const menuItem = createMenuElement(doc, "menuitem");
+    menuItem.setAttribute("id", id);
+    menuItem.dataset.medImpactMenu = "true";
+    menuItem.setAttribute("label", label);
+    menuItem.setAttribute("tooltiptext", label);
+    menuItem.disabled = !!disabled;
+    if (icon) {
+      menuItem.setAttribute("class", "menuitem-iconic");
+      menuItem.setAttribute("image", icon);
+      menuItem.style.listStyleImage = `url("${icon}")`;
+    }
+    menuItem.addEventListener("command", async () => {
+      try {
+        await onCommand();
+      } catch (e) {
+        log(`Item menu command failed: ${id}`, e);
+      }
+    });
+    return menuItem;
+  }
+
+  function injectManagedItemMenu(win) {
+    const itemMenu = getItemMenuPopup(win);
+    if (!itemMenu) return false;
+
+    const doc = itemMenu.ownerDocument || getWindowDocument(win) || win.document;
+    removeManagedItemMenuNodes(itemMenu, doc);
+
+    const icon = getItemMenuIcon();
+    const selectedItems = getRegularItems(getSelectedItems(win));
+    const disabled = selectedItems.length === 0;
+
+    const separator = createMenuElement(doc, "menuseparator");
+    separator.setAttribute("id", ITEM_MENU_SEP_ID);
+    separator.dataset.medImpactMenu = "true";
+
+    const fetchItem = createManagedItemMenuNode(
+      doc,
+      ITEM_MENU_FETCH_ID,
+      t("contextFetch"),
+      icon,
+      async () => {
+        const items = getRegularItems(getSelectedItems(win));
+        if (!items.length) return;
+        await runOnItems(items, fetchAndTag, "progressFetching");
+      },
+      disabled
+    );
+
+    const quartileItem = createManagedItemMenuNode(
+      doc,
+      ITEM_MENU_QUARTILE_ID,
+      t("contextApplyQuartile"),
+      icon,
+      async () => {
+        const items = getRegularItems(getSelectedItems(win));
+        if (!items.length) return;
+        await runOnItems(items, applyPreferredQuartileToItem, "progressQuartile");
+      },
+      disabled
+    );
+
+    itemMenu.appendChild(separator);
+    itemMenu.appendChild(fetchItem);
+    itemMenu.appendChild(quartileItem);
+    return true;
+  }
+
+  function ensureItemMenu(win) {
+    if (!win) return;
+    itemMenuWindows.add(win);
+
+    const bindPopupHandler = () => {
+      const itemMenu = getItemMenuPopup(win);
+      if (!itemMenu) return false;
+
+      let popupHandler = itemMenuPopupHandlers.get(win);
+      if (!popupHandler) {
+        popupHandler = () => {
+          try {
+            injectManagedItemMenu(win);
+          } catch (e) {
+            log("Item menu popup handler failed", e);
+          }
+        };
+        itemMenuPopupHandlers.set(win, popupHandler);
+      }
+
+      const currentTarget = itemMenuTargets.get(win);
+      if (currentTarget !== itemMenu) {
+        if (currentTarget && popupHandler) {
+          currentTarget.removeEventListener("popupshowing", popupHandler);
+        }
+        itemMenu.addEventListener("popupshowing", popupHandler);
+        itemMenuTargets.set(win, itemMenu);
+        log("Item menu popup handler bound");
+      }
+
+      injectManagedItemMenu(win);
+      clearItemMenuRetryTimer(win);
+      return true;
+    };
+
+    if (bindPopupHandler()) return;
+
+    clearItemMenuRetryTimer(win);
+    let attempts = 0;
+    const tryLater = () => {
+      attempts += 1;
+      if (bindPopupHandler()) return;
+      if (attempts >= 20) {
+        clearItemMenuRetryTimer(win);
+        log("Item menu binding failed after retries");
+        return;
+      }
+      itemMenuRetryTimers.set(win, win.setTimeout(tryLater, 500));
+    };
+
+    itemMenuRetryTimers.set(win, win.setTimeout(tryLater, 500));
+  }
+
+  function cleanupItemMenu(win) {
+    if (!win) return;
+    clearItemMenuRetryTimer(win);
+    const popupHandler = itemMenuPopupHandlers.get(win);
+    const currentTarget = itemMenuTargets.get(win) || getItemMenuPopup(win);
+    if (currentTarget && popupHandler) {
+      currentTarget.removeEventListener("popupshowing", popupHandler);
+    }
+    itemMenuPopupHandlers.delete(win);
+    itemMenuTargets.delete(win);
+    itemMenuWindows.delete(win);
+
+    const doc = getWindowDocument(win) || win.document;
+    removeManagedItemMenuNodes(currentTarget, doc);
+  }
+
+  function _registerToolsMenu(Z) {
+    if (toolsMenuRegistered) return;
     toolsMenuId = Z.MenuManager.registerMenu({
-      menuID: "zotero-med-impact-tools",
+      menuID: TOOLS_MENU_ID,
       pluginID,
       target: "main/menubar/tools",
       menus: [
@@ -866,7 +1166,14 @@ var ZoteroMedImpact = (() => {
         {
           menuType: "menuitem",
           onShowing: (event, context) => applyMenuLabel(context, t("toolsApplyCsvQuartile")),
-          onCommand: async () => runOnSelectedItems(applyLocalQuartileToItem, "progressQuartile")
+          onCommand: async () => runOnSelectedItems(applyPreferredQuartileToItem, "progressQuartile")
+        },
+        { menuType: "separator" },
+        {
+          menuType: "menuitem",
+          l10nID: MENU_L10N.openScimagoDownload,
+          onShowing: (event, context) => applyMenuLabel(context, t("toolsOpenScimagoDownload")),
+          onCommand: async () => openSCImagoDownloadPage(Z.getMainWindow?.() || globalThis.window)
         },
         { menuType: "separator" },
         {
@@ -944,24 +1251,22 @@ var ZoteroMedImpact = (() => {
         }
       ]
     });
+    toolsMenuRegistered = true;
+  }
 
-    itemMenuId = Z.MenuManager.registerMenu({
-      menuID: "zotero-med-impact-item-context",
-      pluginID,
-      target: "main/library/item",
-      menus: [
-        {
-          menuType: "menuitem",
-          onShowing: (event, context) => applyMenuLabel(context, t("contextFetch")),
-          onCommand: async () => runOnSelectedItems(fetchAndTag, "progressFetching")
-        },
-        {
-          menuType: "menuitem",
-          onShowing: (event, context) => applyMenuLabel(context, t("toolsApplyCsvQuartile")),
-          onCommand: async () => runOnSelectedItems(applyLocalQuartileToItem, "progressQuartile")
-        }
-      ]
-    });
+  function registerMenu() {
+    const Z = getZotero();
+    if (!Z?.MenuManager) {
+      log("MenuManager missing - Zotero not ready?");
+      return false;
+    }
+
+    try {
+      _registerToolsMenu(Z);
+    } catch (e) {
+      log("MenuManager tools registration failed", e);
+    }
+    return true;
   }
 
   function unregisterMenu() {
@@ -969,11 +1274,11 @@ var ZoteroMedImpact = (() => {
     if (toolsMenuId && Z?.MenuManager) {
       Z.MenuManager.unregisterMenu(toolsMenuId);
     }
-    if (itemMenuId && Z?.MenuManager) {
-      Z.MenuManager.unregisterMenu(itemMenuId);
+    for (const win of Array.from(itemMenuWindows)) {
+      cleanupItemMenu(win);
     }
     toolsMenuId = null;
-    itemMenuId = null;
+    toolsMenuRegistered = false;
   }
 
   async function registerColumn() {
@@ -1031,10 +1336,27 @@ var ZoteroMedImpact = (() => {
       }
       if (Z.initializationPromise) await Z.initializationPromise;
       if (Z.uiReadyPromise) await Z.uiReadyPromise;
-      loadFTL();
+      const win = Z.getMainWindow?.() || globalThis.window;
       registerMenu();
       await registerColumn();
+      await this.onMainWindowReady(win);
       log("init() completed");
+    },
+
+    async onMainWindowReady(win) {
+      const Z = getZotero();
+      const mainWin = Z?.getMainWindow?.() || globalThis.window;
+      const targetWin = win || mainWin;
+      if (!targetWin?.Zotero) return;
+      if (mainWin && targetWin !== mainWin) return;
+      try {
+        if (targetWin.Zotero.uiReadyPromise) {
+          await targetWin.Zotero.uiReadyPromise;
+        }
+      } catch (e) {
+        log("Main window readiness wait failed", e);
+      }
+      ensureItemMenu(targetWin);
     },
 
     async shutdown() {

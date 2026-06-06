@@ -20,7 +20,7 @@ function logBootstrap(msg, err) {
   } catch (_) {}
 }
 
-logBootstrap("bootstrap.js loaded v0.4.17");
+logBootstrap("bootstrap.js loaded v0.4.18");
 
 function setGlobals(win) {
   globalThis.window = win;

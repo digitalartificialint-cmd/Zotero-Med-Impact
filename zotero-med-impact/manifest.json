@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Zotero Med-Impact",
-  "version": "0.4.17",
+  "version": "0.4.18",
   "description": "Fetch citation metrics, JCR/Scopus journal metrics, and local quartile data for selected Zotero items.",
   "author": "Your Name",
   "applications": {
@@ -9,7 +9,7 @@
       "id": "zotero-med-impact@local",
       "update_url": "https://example.com/zotero-med-impact/updates.json",
       "strict_min_version": "8.0",
-      "strict_max_version": "8.*"
+      "strict_max_version": "9.0.*"
     }
   }
 }

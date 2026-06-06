@@ -54,7 +54,7 @@ Journal B,1111-2222,,Q2
 
 ```bash
 cd zotero-med-impact
-zip -r zotero-med-impact-0.4.17.xpi bootstrap.js README.md manifest.json api.js clinical-app assets locale -x "*.DS_Store" -x "__MACOSX"
+zip -r zotero-med-impact-0.4.18.xpi bootstrap.js README.md manifest.json api.js clinical-app assets locale -x "*.DS_Store" -x "__MACOSX"
 ```
 
 ## Compatibility

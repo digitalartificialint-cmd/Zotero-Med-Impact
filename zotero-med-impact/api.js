@@ -5,7 +5,7 @@ var ZoteroMedImpact = (() => {
   let toolsMenuRegistered = false;
   let columnKeys = [];
   const pluginID = "zotero-med-impact@local";
-  const VERSION = "0.4.18";
+  const VERSION = "0.4.19";
 
   const JCR_API_BASE = "https://api.clarivate.com/apis/wos-jcr/v1";
   const SCOPUS_SERIAL_TITLE_BASE = "https://api.elsevier.com/content/serial/title/issn";

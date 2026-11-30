@@ -1,6 +1,6 @@
 # Zotero Med-Impact
 
-Zotero Med-Impact is a Zotero 8 extension for enriching medical literature records with DOI-based citation data, journal metrics, and quartile labels.
+Zotero Med-Impact is a Zotero 8–10 extension for enriching medical literature records with DOI-based citation data, journal metrics, and quartile labels.
 
 ## Features
 
@@ -54,12 +54,12 @@ Journal B,1111-2222,,Q2
 
 ```bash
 cd zotero-med-impact
-zip -r zotero-med-impact-0.4.18.xpi bootstrap.js README.md manifest.json api.js clinical-app assets locale -x "*.DS_Store" -x "__MACOSX"
+zip -r zotero-med-impact-0.4.19.xpi bootstrap.js README.md manifest.json api.js clinical-app assets locale -x "*.DS_Store" -x "__MACOSX"
 ```
 
 ## Compatibility
 
-- Zotero 8.0+
+- Zotero 8.0 – 10.0.x (tested target: Zotero 10.0.9)
 
 ## Disclaimer
 
